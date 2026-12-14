@@ -81,6 +81,7 @@ describe('resilience', () => {
     });
     describe('http', () => {
         let server;
+        const sockets = new Set();
         let connections = 0;
         let closedRequests = 0;
         let Client;
@@ -99,11 +100,16 @@ describe('resilience', () => {
                 res.setHeader('Content-Type', 'application/json');
                 res.end(JSON.stringify({ kind: 'ConfigMap', data: {} }));
             });
-            server.on('connection', () => { connections += 1; });
+            server.on('connection', (socket) => {
+                connections += 1;
+                sockets.add(socket);
+                socket.on('close', () => sockets.delete(socket));
+            });
             server.listen(PORT, done);
         });
         after((done) => {
-            server.closeAllConnections();
+            // server.closeAllConnections() needs Node >= 18.2; CI runs Node 14
+            sockets.forEach(s => s.destroy());
             server.close(done);
         });
         beforeEach(() => {
